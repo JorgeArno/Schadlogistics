@@ -1,0 +1,233 @@
+@page "/"
+@using SchadLogistics.Domain.Entities
+@using SchadLogistics.Domain.Enums
+@using SchadLogistics.Infrastructure.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject SchadLogisticsDbContext Context
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard - Schad Logistics</PageTitle>
+
+<div class="container-fluid mt-4">
+    <h2>Dashboard de Envíos</h2>
+
+    <!-- Summary Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Total de Envíos</h5>
+                    <h2>@TotalShipments</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <h5 class="card-title">En Tránsito</h5>
+                    <h2>@InTransitCount</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Atrasados</h5>
+                    <h2>@DelayedCount</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Entregados Hoy</h5>
+                    <h2>@DeliveredTodayCount</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Filtros</h5>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label for="statusFilter" class="form-label">Estado</label>
+                    <select class="form-select" id="statusFilter" @onchange="OnStatusFilterChanged">
+                        <option value="">-- Todos --</option>
+                        <option value="@ShipmentStatus.Pending">Pendiente</option>
+                        <option value="@ShipmentStatus.InTransit">En Tránsito</option>
+                        <option value="@ShipmentStatus.Delivered">Entregado</option>
+                        <option value="@ShipmentStatus.Delayed">Atrasado</option>
+                        <option value="@ShipmentStatus.Cancelled">Cancelado</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="carrierFilter" class="form-label">Transportista</label>
+                    <select class="form-select" id="carrierFilter" @onchange="OnCarrierFilterChanged">
+                        <option value="0">-- Todos --</option>
+                        @foreach (var carrier in Carriers)
+                        {
+                            <option value="@carrier.Id">@carrier.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6 d-flex align-items-end">
+                    <button class="btn btn-secondary" @onclick="ResetFilters">Limpiar Filtros</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shipments Table -->
+    <div class="card">
+        <div class="card-body">
+            <h5 class="card-title">Listado de Envíos</h5>
+            @if (Shipments == null)
+            {
+                <p>Cargando...</p>
+            }
+            else if (Shipments.Count == 0)
+            {
+                <p>No hay envíos disponibles.</p>
+            }
+            else
+            {
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>Número de Seguimiento</th>
+                            <th>Origen</th>
+                            <th>Destino</th>
+                            <th>Estado</th>
+                            <th>Peso (kg)</th>
+                            <th>Transportista</th>
+                            <th>Cliente</th>
+                            <th>Entrega Estimada</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var shipment in Shipments)
+                        {
+                            <tr>
+                                <td>@shipment.TrackingNumber</td>
+                                <td>@shipment.Origin</td>
+                                <td>@shipment.Destination</td>
+                                <td>
+                                    <span class="badge @GetStatusBadgeClass(shipment.Status)">
+                                        @GetStatusLabel(shipment.Status)
+                                    </span>
+                                </td>
+                                <td>@shipment.Weight</td>
+                                <td>@shipment.Carrier?.Name</td>
+                                <td>@shipment.Client?.CompanyName</td>
+                                <td>@shipment.EstimatedDelivery?.ToString("dd/MM/yyyy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Shipment> Shipments = new();
+    private List<Carrier> Carriers = new();
+    private int TotalShipments;
+    private int InTransitCount;
+    private int DelayedCount;
+    private int DeliveredTodayCount;
+    private ShipmentStatus? SelectedStatus;
+    private int? SelectedCarrierId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCarriers();
+        await LoadShipments();
+    }
+
+    private async Task LoadShipments()
+    {
+        var query = Context.Shipments.Include(s => s.Carrier).Include(s => s.Client).AsQueryable();
+
+        if (SelectedStatus.HasValue)
+        {
+            query = query.Where(s => s.Status == SelectedStatus);
+        }
+
+        if (SelectedCarrierId.HasValue && SelectedCarrierId > 0)
+        {
+            query = query.Where(s => s.CarrierId == SelectedCarrierId);
+        }
+
+        Shipments = await query.ToListAsync();
+
+        // Calculate summary counts
+        var allShipments = Context.Shipments.AsEnumerable();
+        TotalShipments = allShipments.Count();
+        InTransitCount = allShipments.Count(s => s.Status == ShipmentStatus.InTransit);
+
+        // INTENTIONAL ISSUE: This filter logic is wrong - should be checking EstimatedDelivery < today, not using Contains
+        DelayedCount = allShipments.Count(s => s.Status.ToString().Contains("Delayed"));
+
+        var today = DateTime.UtcNow.Date;
+        DeliveredTodayCount = allShipments.Count(s => s.Status == ShipmentStatus.Delivered &&
+            s.ActualDelivery.HasValue &&
+            s.ActualDelivery.Value.Date == today);
+    }
+
+    private async Task LoadCarriers()
+    {
+        Carriers = await Context.Carriers.ToListAsync();
+    }
+
+    private async Task OnStatusFilterChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        SelectedStatus = string.IsNullOrEmpty(value) ? null : (ShipmentStatus)int.Parse(value);
+        await LoadShipments();
+    }
+
+    private async Task OnCarrierFilterChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var carrierId) && carrierId > 0)
+        {
+            SelectedCarrierId = carrierId;
+        }
+        else
+        {
+            SelectedCarrierId = null;
+        }
+        await LoadShipments();
+    }
+
+    private async Task ResetFilters()
+    {
+        SelectedStatus = null;
+        SelectedCarrierId = null;
+        await LoadShipments();
+    }
+
+    private string GetStatusBadgeClass(ShipmentStatus status) => status switch
+    {
+        ShipmentStatus.Pending => "bg-secondary",
+        ShipmentStatus.InTransit => "bg-info",
+        ShipmentStatus.Delivered => "bg-success",
+        ShipmentStatus.Delayed => "bg-danger",
+        ShipmentStatus.Cancelled => "bg-dark",
+        _ => "bg-secondary"
+    };
+
+    private string GetStatusLabel(ShipmentStatus status) => status switch
+    {
+        ShipmentStatus.Pending => "Pendiente",
+        ShipmentStatus.InTransit => "En Tránsito",
+        ShipmentStatus.Delivered => "Entregado",
+        ShipmentStatus.Delayed => "Atrasado",
+        ShipmentStatus.Cancelled => "Cancelado",
+        _ => "Desconocido"
+    };
+}

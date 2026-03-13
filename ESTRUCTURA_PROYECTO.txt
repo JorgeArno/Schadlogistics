@@ -1,0 +1,145 @@
+================================================================================
+ESTRUCTURA DEL PROYECTO SCHADLOGISTICS
+================================================================================
+
+Ruta base: /sessions/jolly-magical-goldberg/mnt/AI Development Practices/CursoAgenticCoding/ProyectoBase/
+
+ARCHIVOS RAÍZ:
+  SchadLogistics.sln                    - Archivo de solución Visual Studio
+  README.md                             - Documentación completa en español
+  ESTRUCTURA_PROYECTO.txt              - Este archivo
+
+================================================================================
+SRC/ - Código fuente
+================================================================================
+
+SRC/SCHADLOGISTICS.DOMAIN/ - Proyecto de modelos de dominio
+  └── Enums/
+      └── ShipmentStatus.cs             - Enum con estados de envío
+  └── Entities/
+      ├── Shipment.cs                   - Modelo de Envío
+      ├── Carrier.cs                    - Modelo de Transportista
+      └── Client.cs                     - Modelo de Cliente
+  └── SchadLogistics.Domain.csproj      - Archivo de proyecto
+
+SRC/SCHADLOGISTICS.INFRASTRUCTURE/ - Acceso a datos
+  └── Data/
+      ├── SchadLogisticsDbContext.cs    - Contexto EF Core
+      └── DataSeeder.cs                 - Datos de prueba (10 envíos, 3 transportistas, 4 clientes)
+  └── SchadLogistics.Infrastructure.csproj
+
+SRC/SCHADLOGISTICS.API/ - Web API + Blazor Server
+  └── Controllers/
+      ├── ShipmentsController.cs        - API REST de Envíos
+      ├── CarriersController.cs         - API REST de Transportistas
+      └── ClientsController.cs          - API REST de Clientes
+  └── Pages/
+      ├── Index.razor                   - Dashboard interactivo
+      ├── _Host.cshtml                  - Host HTML
+      └── _App.razor                    - Configuración de enrutador Blazor
+  └── Shared/
+      └── MainLayout.razor              - Layout principal
+  └── wwwroot/
+      └── css/
+          └── app.css                   - Estilos Bootstrap 5
+  └── Program.cs                        - Configuración de la aplicación
+  └── appsettings.json                  - Configuración (incluyendo connection string)
+  └── SchadLogistics.Api.csproj         - Archivo de proyecto
+
+================================================================================
+TESTS/ - Proyecto de pruebas
+================================================================================
+
+TESTS/SCHADLOGISTICS.TESTS/
+  ├── UnitTest1.cs                      - Plantilla de prueba (para que estudiantes completen)
+  └── SchadLogistics.Tests.csproj       - Archivo de proyecto con xUnit
+
+================================================================================
+PROBLEMAS INTENCIONALES PARA LABORATORIOS
+================================================================================
+
+1. FALTA DE VALIDACIÓN (ShipmentsController.cs, línea 71)
+   - Método CreateShipment() no valida entrada
+   - Solución: Añadir Data Annotations o FluentValidation
+
+2. SIN MANEJO DE ERRORES (CarriersController.cs, línea 20)
+   - Método GetCarriers() no tiene try-catch
+   - Solución: Implementar middleware global de excepciones
+
+3. NOMENCLATURA INCONSISTENTE
+   - Mix de español/inglés en nombres de variables y métodos
+   - Solución: Estandarizar a un solo idioma
+
+4. FALTA DE ASYNC/AWAIT (DataSeeder.cs, línea 8)
+   - Método Seed() es síncrono pero hace operaciones async
+   - Solución: Hacer async Task Seed() con await
+
+5. SIN LOGGING
+   - No hay logging implementado en ningún lado
+   - Solución: Usar ILogger nativo o Serilog
+
+6. HARDCODED CONNECTION STRING (Program.cs, línea 9)
+   - Cadena de conexión está hardcodeada
+   - Solución: Usar appsettings.json y Configuration
+
+7. BUG EN CONTADOR DE ATRASADOS (Index.razor, línea 89)
+   - DelayedCount usa .Contains("Delayed") en lugar de comparar fechas
+   - Solución: Cambiar lógica para comparar EstimatedDelivery < DateTime.Now
+
+================================================================================
+CARACTERÍSTICAS IMPLEMENTADAS
+================================================================================
+
+DATOS DE PRUEBA SEMBRADOS AUTOMÁTICAMENTE:
+  - 3 transportistas activos
+  - 4 clientes
+  - 10 envíos en varios estados (Pending, InTransit, Delivered, Delayed, etc.)
+
+API REST ENDPOINTS:
+  GET     /api/shipments                    - Lista envíos (filtrable)
+  GET     /api/shipments/{id}               - Obtener envío
+  POST    /api/shipments                    - Crear envío
+  PUT     /api/shipments/{id}/status        - Actualizar estado
+  DELETE  /api/shipments/{id}               - Eliminar envío
+  GET     /api/carriers                     - Lista transportistas
+  GET     /api/carriers/{id}                - Obtener transportista
+  POST    /api/carriers                     - Crear transportista
+  GET     /api/clients                      - Lista clientes
+  GET     /api/clients/{id}                 - Obtener cliente
+  POST    /api/clients                      - Crear cliente
+
+INTERFAZ BLAZOR:
+  Dashboard en "/" con:
+    - 4 tarjetas de resumen
+    - Filtros por estado y transportista
+    - Tabla interactiva de envíos
+    - Estilo Bootstrap 5 responsive
+
+SWAGGER/OPENAPI:
+  - Documentación automática en /swagger
+
+================================================================================
+TECNOLOGÍAS UTILIZADAS
+================================================================================
+
+- .NET 8
+- ASP.NET Core 8
+- Entity Framework Core 8 (SQL Server)
+- Blazor Server
+- Bootstrap 5
+- xUnit para testing
+
+================================================================================
+INSTRUCCIONES DE CONFIGURACIÓN RÁPIDA
+================================================================================
+
+1. Asegurar que SQL Server Express esté corriendo
+2. dotnet restore
+3. dotnet build
+4. cd src/SchadLogistics.Api
+5. dotnet run
+6. Acceder a https://localhost:7138
+
+La BD se crea y puebla automáticamente al iniciar.
+
+================================================================================

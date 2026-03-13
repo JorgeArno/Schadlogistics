@@ -1,0 +1,448 @@
+================================================================================
+LISTADO COMPLETO DE ARCHIVOS - PROYECTO SCHADLOGISTICS
+================================================================================
+
+RAIZ/
+├── SchadLogistics.sln
+│   └── Archivo de solución Visual Studio que contiene todos los 4 proyectos
+│
+├── README.md
+│   └── Documentación completa en español:
+│       - Descripción del proyecto
+│       - Requisitos previos
+│       - Instrucciones de instalación
+│       - Descripción de funcionalidades
+│       - Documentación de problemas intencionales (7)
+│       - Modelos de datos detallados
+│       - Datos de prueba incluidos
+│       - Comandos útiles
+│       - Recursos educativos
+│
+├── ESTRUCTURA_PROYECTO.txt
+│   └── Referencia rápida de estructura de directorios y problemas intencionales
+│
+└── LISTADO_ARCHIVOS.txt (este archivo)
+    └── Listado detallado de todos los archivos creados
+
+
+SRC/SCHADLOGISTICS.DOMAIN/
+═══════════════════════════════════════════════════════════════════════════════
+Proyecto con modelos de dominio (Business Entities)
+No tiene dependencias externas excepto .NET 8 base
+
+SchadLogistics.Domain.csproj
+  └── Archivo de configuración del proyecto
+      <TargetFramework>net8.0</TargetFramework>
+      Nullable=enable, ImplicitUsings=enable
+
+Enums/
+├── ShipmentStatus.cs
+    └── Enum ShipmentStatus con 5 valores:
+        - Pending (0)         - Pendiente
+        - InTransit (1)       - En Tránsito
+        - Delivered (2)       - Entregado
+        - Delayed (3)         - Atrasado
+        - Cancelled (4)       - Cancelado
+
+Entities/
+├── Shipment.cs
+│   └── Clase public: Envío
+│       Properties:
+│       - int Id (Primary Key)
+│       - string TrackingNumber (Número de seguimiento)
+│       - string Origin (Origen)
+│       - string Destination (Destino)
+│       - ShipmentStatus Status (Estado)
+│       - decimal Weight (Peso en kg)
+│       - int CarrierId (Foreign Key)
+│       - int ClientId (Foreign Key)
+│       - DateTime CreatedAt (Fecha de creación)
+│       - DateTime? EstimatedDelivery (Entrega estimada)
+│       - DateTime? ActualDelivery (Entrega real)
+│       Navigation: Carrier, Client
+│
+├── Carrier.cs
+│   └── Clase public: Transportista
+│       Properties:
+│       - int Id (Primary Key)
+│       - string Name (Nombre)
+│       - string Code (Código)
+│       - bool IsActive (Activo)
+│       - string ContactEmail (Email de contacto)
+│       - DateTime CreatedAt (Fecha de creación)
+│       Navigation: ICollection<Shipment> Shipments
+│
+└── Client.cs
+    └── Clase public: Cliente
+        Properties:
+        - int Id (Primary Key)
+        - string CompanyName (Nombre empresa)
+        - string ContactName (Nombre contacto)
+        - string Email (Email)
+        - string Phone (Teléfono)
+        - DateTime CreatedAt (Fecha de creación)
+        Navigation: ICollection<Shipment> Shipments
+
+
+SRC/SCHADLOGISTICS.INFRASTRUCTURE/
+═══════════════════════════════════════════════════════════════════════════════
+Proyecto con acceso a datos y configuración de Entity Framework
+
+SchadLogistics.Infrastructure.csproj
+  └── Referencias NuGet:
+      - Microsoft.EntityFrameworkCore 8.0.0
+      - Microsoft.EntityFrameworkCore.SqlServer 8.0.0
+      - Microsoft.EntityFrameworkCore.Design 8.0.0
+      Proyectos referenciados: SchadLogistics.Domain
+
+Data/
+├── SchadLogisticsDbContext.cs
+│   └── Clase public: DbContext para SQL Server
+│       - Constructor: DbContextOptions<SchadLogisticsDbContext>
+│       - DbSet<Shipment> Shipments
+│       - DbSet<Carrier> Carriers
+│       - DbSet<Client> Clients
+│       - Override OnModelCreating: Configura:
+│         * Shipment: Foreign keys, validaciones, precision decimal
+│         * Carrier: MaxLength constraints
+│         * Client: MaxLength constraints
+│
+└── DataSeeder.cs
+    └── Clase static public: DataSeeder
+        Método static void Seed(SchadLogisticsDbContext context)
+        Carga automáticamente si BD está vacía:
+        * 3 Carriers (TransCaribe, LogDom, CFL)
+        * 4 Clients (Solar Turbines, Importaciones, Industrial, Distribuidora)
+        * 10 Shipments con estados variados:
+          - 3 Delivered (con ActualDelivery)
+          - 3 InTransit
+          - 2 Pending
+          - 2 Delayed
+        
+        NOTA: CONTIENE BUG INTENCIONAL
+        El método Seed() es síncrono (no-async) pero hace SaveChangesAsync()
+
+
+SRC/SCHADLOGISTICS.API/
+═══════════════════════════════════════════════════════════════════════════════
+Proyecto principal: Web API REST + Blazor Server UI
+
+SchadLogistics.Api.csproj
+  └── Referencias NuGet:
+      - Microsoft.EntityFrameworkCore 8.0.0
+      - Microsoft.EntityFrameworkCore.SqlServer 8.0.0
+      - Microsoft.EntityFrameworkCore.Design 8.0.0
+      - Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation 8.0.0
+      Proyectos referenciados: SchadLogistics.Domain, SchadLogistics.Infrastructure
+
+Program.cs
+  └── Configuración principal de la aplicación:
+      - Servicios: Razor Pages, Blazor Server, Controllers
+      - DbContext con SQL Server
+      - Swagger/OpenAPI
+      - Inicialización de BD y seeding de datos
+      
+      PROBLEMAS INTENCIONALES:
+      1. Connection string HARDCODEADA (línea 9)
+      2. Sin logging configurado
+
+appsettings.json
+  └── Configuración en JSON:
+      - Logging levels
+      - AllowedHosts
+      - ConnectionStrings.DefaultConnection
+      
+      NOTA: Program.cs no usa appsettings en lugar de hardcoded string
+
+Controllers/
+├── ShipmentsController.cs
+│   └── API Controller: /api/shipments (6 endpoints)
+│       Routes:
+│       - GET /api/shipments
+│         Parámetros query: status?, dateFrom?, dateTo?, carrierId?
+│         Retorna: IEnumerable<Shipment> con includes
+│         
+│       - GET /api/shipments/{id}
+│         Retorna: Shipment por ID o 404
+│         
+│       - POST /api/shipments
+│         Body: CreateShipmentRequest
+│         Retorna: 201 CreatedAtAction
+│         PROBLEMA INTENCIONAL: SIN VALIDACIÓN (línea 71)
+│         - No valida TrackingNumber único
+│         - No valida campos requeridos
+│         - No valida Weight > 0
+│         
+│       - PUT /api/shipments/{id}/status
+│         Body: UpdateStatusRequest
+│         Actualiza Status y ActualDelivery si es Delivered
+│         Retorna: 204 NoContent
+│         
+│       - DELETE /api/shipments/{id}
+│         Retorna: 204 NoContent o 404
+│
+├── CarriersController.cs
+│   └── API Controller: /api/carriers (3 endpoints)
+│       Routes:
+│       - GET /api/carriers
+│         PROBLEMA INTENCIONAL: SIN MANEJO DE ERRORES (línea 20)
+│         Sin try-catch, sin logging
+│         
+│       - GET /api/carriers/{id}
+│         Incluye error handling básico
+│         
+│       - POST /api/carriers
+│         Body: CreateCarrierRequest
+│         Retorna: 201 CreatedAtAction
+│
+└── ClientsController.cs
+    └── API Controller: /api/clients (3 endpoints)
+        Routes:
+        - GET /api/clients
+        - GET /api/clients/{id}
+        - POST /api/clients
+        Todos bien estructurados con error handling
+
+Pages/
+├── Index.razor
+│   └── Página principal - Dashboard interactivo
+│       COMPONENTES:
+│       1. PageTitle: Dashboard - Schad Logistics
+│       
+│       2. Summary Cards (4):
+│          - Total Shipments (bg-primary)
+│          - En Tránsito (bg-info)
+│          - Atrasados (bg-warning)
+│          - Entregados Hoy (bg-success)
+│       
+│       3. Filtros interactivos:
+│          - Select por Estado (ShipmentStatus)
+│          - Select por Transportista (Carrier)
+│          - Botón "Limpiar Filtros"
+│       
+│       4. Tabla de Shipments:
+│          Columnas: TrackingNumber, Origin, Destination, Status (badge),
+│                    Weight, Carrier.Name, Client.CompanyName, EstimatedDelivery
+│       
+│       CÓDIGO C#:
+│       - Fields: Shipments List, Carriers List, contadores
+│       - Método OnInitializedAsync: Carga datos
+│       - Método LoadShipments: Carga con filtros
+│       - Método LoadCarriers: Carga transportistas
+│       - Event handlers: OnStatusFilterChanged, OnCarrierFilterChanged, ResetFilters
+│       - UI helpers: GetStatusBadgeClass, GetStatusLabel
+│       
+│       PROBLEMAS INTENCIONALES:
+│       1. DelayedCount usa .Contains("Delayed") (línea 89)
+│          Debería comparar EstimatedDelivery < DateTime.Now
+│       2. NOMENCLATURA INCONSISTENTE: variables en español/inglés
+│
+├── _Host.cshtml
+│   └── Página HTML Host para Blazor Server
+│       - <!DOCTYPE html lang="es">
+│       - Head: título, meta viewport, Bootstrap 5 CDN, app.css
+│       - Body: <div id="app"> para montaje de Blazor
+│       - Script: _framework/blazor.server.js
+│
+└── _App.razor
+    └── Configuración del enrutador Blazor Server
+        - Router con AppAssembly=typeof(Program).Assembly
+        - Found: Renderiza RouteView con MainLayout
+        - NotFound: Renderiza layout con mensaje de error
+
+Shared/
+└── MainLayout.razor
+    └── Layout principal para toda la aplicación
+        Estructura:
+        - div.page (flex container)
+          - aside.sidebar (250px, #2d3748 dark)
+            - nav con NavLink a "/"
+          - main (flex:1)
+            - div.top-row: título "Schad Logistics - Sistema de Envíos"
+            - article.content: @Body (renderiza páginas)
+
+wwwroot/css/
+└── app.css
+    └── Estilos CSS personalizados (Bootstrap 5 complementario)
+        - Estilos para: .page, .sidebar, .nav-item, .nav-link, main, .top-row, .content
+        - Estilos para: .card, .table, .badge, .loading-progress
+        - Colores: #2d3748 (dark), #3182ce (blue), Bootstrap grays
+        - Responsive: media queries para mobile
+
+
+TESTS/SCHADLOGISTICS.TESTS/
+═══════════════════════════════════════════════════════════════════════════════
+Proyecto de pruebas unitarias (esqueleto para estudiantes)
+
+SchadLogistics.Tests.csproj
+  └── Referencias NuGet:
+      - Microsoft.NET.Test.Sdk 17.8.0
+      - xunit 2.6.3
+      - xunit.runner.visualstudio 2.5.3
+      Proyectos referenciados: SchadLogistics.Api, Domain, Infrastructure
+
+UnitTest1.cs
+  └── Clase de test de ejemplo (vacía para completar)
+      public class UnitTest1
+      {
+          [Fact]
+          public void Test1()
+          {
+              // TODO: Add unit tests here
+              Assert.True(true);
+          }
+      }
+
+
+================================================================================
+RESUMEN DE CONTENIDO
+================================================================================
+
+TOTAL DE ARCHIVOS: 25
+
+Por tipo:
+  - Archivos .csproj:         4 (uno por proyecto)
+  - Archivos C# (.cs):       11 (Domain, Infrastructure, Api Controllers, Seeder)
+  - Archivos Razor (.razor):  3 (Pages, Layout)
+  - Archivos HTML (.cshtml):  1 (Host)
+  - Archivos JSON:           2 (.sln es texto, appsettings.json)
+  - Archivos CSS:            1 (app.css)
+  - Archivos Markdown:       2 (README.md, este listado es txt)
+  - Archivos Solución:       1 (.sln)
+
+Líneas de código C#: ~800+ líneas
+Líneas de configuración: ~200+ líneas
+Documentación: ~600+ líneas
+
+
+PROBLEMAS INTENCIONALES A RESOLVER (7 totales)
+════════════════════════════════════════════════════════════════════════════════
+
+1. MISSING INPUT VALIDATION
+   Archivo: ShipmentsController.cs, línea 71
+   Método: CreateShipment()
+   Problema: No valida entrada
+   Solución: Añadir validación
+
+2. NO ERROR HANDLING
+   Archivo: CarriersController.cs, línea 20
+   Método: GetCarriers()
+   Problema: Sin try-catch
+   Solución: Implementar manejo de excepciones
+
+3. INCONSISTENT NAMING
+   Múltiples archivos
+   Problema: Mix de español/inglés
+   Solución: Estandarizar idioma
+
+4. MISSING ASYNC/AWAIT
+   Archivo: DataSeeder.cs, línea 8
+   Método: Seed()
+   Problema: Síncrono con SaveChangesAsync()
+   Solución: Hacer async
+
+5. NO LOGGING
+   Toda la aplicación
+   Problema: Sin ILogger
+   Solución: Implementar logging
+
+6. HARDCODED CONNECTION STRING
+   Archivo: Program.cs, línea 9
+   Problema: String hardcodeada
+   Solución: Usar Configuration
+
+7. DELAYED COUNT BUG
+   Archivo: Index.razor, línea 89
+   Método: LoadShipments()
+   Problema: .Contains("Delayed") incorrecto
+   Solución: Comparar fechas
+
+
+DATOS DE PRUEBA INCLUIDOS
+════════════════════════════════════════════════════════════════════════════════
+
+CARRIERS (3):
+  1. TransCaribe Express (TCE) - activo
+  2. Logística Dominicana S.A. (LOGDOM) - activo
+  3. Caribbean Freight Lines (CFL) - activo
+
+CLIENTS (4):
+  1. Solar Turbines LATAM (contacto: Juan García)
+  2. Importaciones Generales S.A. (contacto: María Rodríguez)
+  3. Industrial Equipment Co. (contacto: Carlos López)
+  4. Distribuidora Caribeña (contacto: Ana Martínez)
+
+SHIPMENTS (10):
+  - SHP-2024-001: Entregado (SD→Santiago) - Solar Turbines
+  - SHP-2024-002: En Tránsito (Porto→Puerto Plata) - Importaciones
+  - SHP-2024-003: Pendiente (SD→La Romana) - Industrial Equipment
+  - SHP-2024-004: Atrasado (Santiago→SD) - Distribuidora
+  - SHP-2024-005: En Tránsito (Porto→Sosúa) - Solar Turbines
+  - SHP-2024-006: Entregado (SD→San Felipe) - Importaciones
+  - SHP-2024-007: Pendiente (La Vega→SD) - Industrial Equipment
+  - SHP-2024-008: Entregado (Porto→San Cristóbal) - Distribuidora
+  - SHP-2024-009: Atrasado (SD→Barahona) - Solar Turbines
+  - SHP-2024-010: En Tránsito (Santiago→Puerto Plata) - Importaciones
+
+
+CARACTERÍSTICAS Y FUNCIONALIDADES
+════════════════════════════════════════════════════════════════════════════════
+
+✓ 11 API REST Endpoints (GET, POST, PUT, DELETE)
+✓ Dashboard interactivo con 4 summary cards
+✓ Filtros por Estado y Transportista
+✓ Tabla de datos con sorting visual
+✓ Bootstrap 5 responsive design
+✓ Blazor Server con inyección de dependencias
+✓ Entity Framework Core con relaciones configuradas
+✓ Seeding automático de datos
+✓ Migrations soporte para SQL Server
+✓ Swagger/OpenAPI documentation
+✓ Error handling (parcial - intencional)
+✓ Async/await (parcial - intencional)
+✓ Logging (no implementado - intencional)
+
+
+COMO USAR ESTE PROYECTO EN UN CURSO
+════════════════════════════════════════════════════════════════════════════════
+
+1. Distribución:
+   - Entregar archivos tal cual están
+   - Estudiantes hacen "git clone" o descargan ZIP
+
+2. Actividades:
+   - Ejecutar y explorar la aplicación
+   - Identificar los 7 problemas intencionales
+   - Crear correcciones en ramas
+   - Escribir tests en SchadLogistics.Tests/
+   - Refactorizar código
+
+3. Evaluación:
+   - ¿Identificó todos los problemas?
+   - ¿Las correcciones funcionan?
+   - ¿Los tests pasan?
+   - ¿La arquitectura mejoró?
+
+4. Extensiones posibles:
+   - Implementar Search completo
+   - Añadir paginación
+   - Exportar a Excel/PDF
+   - Autenticación y autorización
+   - Notificaciones en tiempo real
+   - Mobile app
+
+
+NOTAS TÉCNICAS
+════════════════════════════════════════════════════════════════════════════════
+
+- .NET 8 LTS (Long Term Support)
+- C# 12 features (file-scoped namespaces, nullable reference types)
+- SQL Server local (Express) - requerido
+- Visual Studio 2022 v17.8+ o VS Code + C# Extension
+- Migrations automáticas en Program.cs
+- No se requieren scripts SQL manuales
+- Compilación limpia (no warnings)
+
+
+================================================================================
+Fin del listado
